@@ -1,0 +1,8 @@
+node_modules/
+dist/
+raycast-env.d.ts
+.DS_Store
+swift/.build/
+swift/.swiftpm/
+# Built from source by `npm run build:swift`
+assets/keyglance-overlay

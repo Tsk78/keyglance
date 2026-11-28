@@ -1,0 +1,198 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "keyglance",
+  "title": "Keyglance",
+  "description": "Pop up a beautiful, floating reference of your current keyboard layout — made for learning Colemak, Dvorak, Workman or any new layout.",
+  "icon": "icon.png",
+  "author": "tsk78",
+  "categories": [
+    "Productivity",
+    "System"
+  ],
+  "keywords": [
+    "keyboard",
+    "layout",
+    "colemak",
+    "dvorak",
+    "workman",
+    "typing",
+    "overlay"
+  ],
+  "license": "MIT",
+  "platforms": [
+    "macOS"
+  ],
+  "commands": [
+    {
+      "name": "show-layout",
+      "title": "Show Keyboard Layout",
+      "subtitle": "Keyglance",
+      "description": "Toggle a floating overlay of your current keyboard layout. Assign a hotkey for instant reference.",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "dismiss",
+      "title": "Dismiss",
+      "description": "Fade out automatically, or stay until you run the command again.",
+      "type": "dropdown",
+      "required": false,
+      "default": "fade",
+      "data": [
+        { "title": "Fade after delay", "value": "fade" },
+        { "title": "Stay until toggled", "value": "toggle" }
+      ]
+    },
+    {
+      "name": "delay",
+      "title": "Fade Delay",
+      "description": "Seconds before the overlay fades (hovering or holding ⇧/⌥ pauses it).",
+      "type": "dropdown",
+      "required": false,
+      "default": "5",
+      "data": [
+        { "title": "2 seconds", "value": "2" },
+        { "title": "3 seconds", "value": "3" },
+        { "title": "5 seconds", "value": "5" },
+        { "title": "8 seconds", "value": "8" },
+        { "title": "15 seconds", "value": "15" },
+        { "title": "30 seconds", "value": "30" }
+      ]
+    },
+    {
+      "name": "theme",
+      "title": "Theme",
+      "description": "Overlay colour theme.",
+      "type": "dropdown",
+      "required": false,
+      "default": "glass",
+      "data": [
+        { "title": "Glass (frosted, follows wallpaper)", "value": "glass" },
+        { "title": "Midnight", "value": "midnight" },
+        { "title": "Paper", "value": "paper" },
+        { "title": "Dusk", "value": "dusk" },
+        { "title": "Matcha", "value": "matcha" }
+      ]
+    },
+    {
+      "name": "position",
+      "title": "Position",
+      "description": "Where the overlay appears on the screen under your mouse.",
+      "type": "dropdown",
+      "required": false,
+      "default": "center",
+      "data": [
+        { "title": "Center", "value": "center" },
+        { "title": "Bottom", "value": "bottom" },
+        { "title": "Top", "value": "top" }
+      ]
+    },
+    {
+      "name": "size",
+      "title": "Size",
+      "description": "Overlay size.",
+      "type": "dropdown",
+      "required": false,
+      "default": "medium",
+      "data": [
+        { "title": "Small", "value": "small" },
+        { "title": "Medium", "value": "medium" },
+        { "title": "Large", "value": "large" }
+      ]
+    },
+    {
+      "name": "opacity",
+      "title": "Opacity",
+      "description": "Overall overlay opacity.",
+      "type": "dropdown",
+      "required": false,
+      "default": "1",
+      "data": [
+        { "title": "100%", "value": "1" },
+        { "title": "90%", "value": "0.9" },
+        { "title": "80%", "value": "0.8" },
+        { "title": "65%", "value": "0.65" }
+      ]
+    },
+    {
+      "name": "modifiers",
+      "title": "Modifier Layers",
+      "description": "How ⇧ Shift and ⌥ Option characters are shown.",
+      "type": "dropdown",
+      "required": false,
+      "default": "live",
+      "data": [
+        { "title": "Switch live while ⇧ / ⌥ is held", "value": "live" },
+        { "title": "Always show in key corners", "value": "corners" },
+        { "title": "Off", "value": "off" }
+      ]
+    },
+    {
+      "name": "physical",
+      "title": "Keyboard Shape",
+      "description": "Physical keyboard shape. Auto-detect works for most Mac keyboards.",
+      "type": "dropdown",
+      "required": false,
+      "default": "auto",
+      "data": [
+        { "title": "Auto-detect", "value": "auto" },
+        { "title": "ANSI (US)", "value": "ansi" },
+        { "title": "ISO (UK / EU)", "value": "iso" }
+      ]
+    },
+    {
+      "name": "ghost",
+      "title": "Learning Aids",
+      "label": "QWERTY ghost labels",
+      "description": "Show the QWERTY letter faintly in the corner of keys that moved.",
+      "type": "checkbox",
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "fingers",
+      "label": "Finger-zone colours",
+      "description": "Tint each key by the finger that should press it.",
+      "type": "checkbox",
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "homeRow",
+      "label": "Highlight home row",
+      "description": "Outline the home row keys and mark the tactile bumps.",
+      "type": "checkbox",
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "clickThrough",
+      "label": "Click-through overlay",
+      "description": "Clicks pass through the overlay. Turn off to dismiss it with a click.",
+      "type": "checkbox",
+      "required": false,
+      "default": true
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.93.0"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.0.4",
+    "@types/node": "22.13.10",
+    "@types/react": "19.0.10",
+    "eslint": "^9.22.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2"
+  },
+  "scripts": {
+    "build:swift": "swift build -c release --package-path swift && mkdir -p assets && cp swift/.build/release/keyglance-overlay assets/keyglance-overlay",
+    "build": "npm run build:swift && ray build",
+    "dev": "npm run build:swift && ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "screenshots": "npm run build:swift && scripts/screenshots.sh",
+    "publish": "npx @raycast/api@latest publish"
+  }
+}

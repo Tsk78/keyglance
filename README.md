@@ -1,0 +1,114 @@
+<p align="center">
+  <img src="assets/icon.png" width="128" alt="Keyglance icon" />
+</p>
+
+<h1 align="center">Keyglance</h1>
+
+<p align="center">
+  A beautiful, floating cheat-sheet of your <b>current keyboard layout</b> — one hotkey away.<br/>
+  Built for people learning Colemak, Dvorak, Workman, or any new layout.
+</p>
+
+<p align="center">
+  <img src="media/glass.png" alt="Keyglance showing Colemak with the Glass theme" />
+</p>
+
+## Why
+
+The built-in macOS Keyboard Viewer is functional but clunky. Keyglance is a Raycast command you bind to a hotkey:
+press it, glance at the layout, keep typing. It floats above every window (even full-screen apps), never steals
+focus, and fades away on its own.
+
+## Features
+
+- **Reads your real layout from macOS.** Any input source works — Colemak, Dvorak, Workman, AZERTY, QWERTZ, custom
+  `.keylayout` files — no hard-coded maps. Switch input source while it's open and it updates instantly.
+- **Live modifier layers.** Hold <kbd>⇧</kbd> or <kbd>⌥</kbd> and every key morphs to show that layer. Or show
+  them permanently in the key corners.
+- **Learning aids**
+  - **QWERTY ghost labels** — the old QWERTY letter sits faintly in the corner of every key that moved.
+  - **Finger-zone colours** — each key is tinted by the finger that should press it.
+  - **Home-row highlight** — home keys are outlined, with the tactile bumps marked.
+- **ANSI and ISO** keyboard shapes, auto-detected.
+- **Five themes** — Glass (real frosted macOS blur), Midnight, Paper, Dusk and Matcha.
+- **Dismiss your way** — fade after 2–30 s (hovering or holding a modifier pauses the countdown), or stay until you
+  press the hotkey again.
+- Position (center / top / bottom on the screen under your mouse), size, opacity and click-through options.
+
+<table>
+  <tr>
+    <td><img src="media/glass-shift.png" alt="Shift layer" /><p align="center">Holding ⇧ — live Shift layer</p></td>
+    <td><img src="media/midnight-corners.png" alt="Midnight theme with corner legends" /><p align="center">Midnight · Dvorak · corner legends</p></td>
+  </tr>
+  <tr>
+    <td><img src="media/paper-iso.png" alt="Paper theme ISO" /><p align="center">Paper · ISO keyboard</p></td>
+    <td><img src="media/dusk.png" alt="Dusk theme" /><p align="center">Dusk</p></td>
+  </tr>
+</table>
+
+## Install (from source)
+
+Requirements: macOS 13+, [Raycast](https://raycast.com), Node 20+, and the Swift toolchain (Xcode or Command Line
+Tools: `xcode-select --install`).
+
+```bash
+git clone https://github.com/Tsk78/keyglance.git
+cd keyglance
+npm install
+npm run dev
+```
+
+`npm run dev` compiles the native overlay helper and imports the extension into Raycast. You can stop the dev server
+afterwards; the extension stays installed.
+
+### Bind a hotkey
+
+Raycast → Settings → Extensions → **Keyglance** → **Show Keyboard Layout** → *Record Hotkey* (for example
+<kbd>⌃</kbd><kbd>⌥</kbd><kbd>K</kbd>). Press it to show the overlay, press it again to hide it.
+
+## Settings
+
+| Setting | Options | Default |
+| --- | --- | --- |
+| Dismiss | Fade after delay · Stay until toggled | Fade |
+| Fade delay | 2 / 3 / 5 / 8 / 15 / 30 s | 5 s |
+| Theme | Glass · Midnight · Paper · Dusk · Matcha | Glass |
+| Position | Center · Bottom · Top | Center |
+| Size | Small · Medium · Large | Medium |
+| Opacity | 100 / 90 / 80 / 65 % | 100 % |
+| Modifier layers | Live while held · Key corners · Off | Live |
+| Keyboard shape | Auto · ANSI · ISO | Auto |
+| QWERTY ghost labels / Finger colours / Home row | on/off | on |
+| Click-through | on/off (off = click overlay to dismiss) | on |
+
+## How it works
+
+```
+Raycast hotkey ──▶ show-layout.ts (no-view command)
+                       │  spawns / SIGTERMs (toggle)
+                       ▼
+              keyglance-overlay (Swift, AppKit + SwiftUI)
+                 • TISCopyCurrentKeyboardLayoutInputSource + UCKeyTranslate → labels per layer
+                 • NSPanel: borderless, non-activating, all Spaces, behind-window blur
+                 • polls NSEvent.modifierFlags for live layers (no permissions needed)
+```
+
+The helper also has a few developer flags:
+
+```bash
+swift/.build/release/keyglance-overlay --list-layouts
+swift/.build/release/keyglance-overlay --config '{"theme":"paper","layoutId":"com.apple.keylayout.Dvorak"}' --snapshot out.png
+npm run screenshots   # regenerate everything in media/ and the icon
+```
+
+## Roadmap
+
+- [ ] Live key highlight while typing (opt-in, needs Input Monitoring)
+- [ ] Auto-show briefly when the input source changes
+- [ ] "Compare Layouts" command to preview any installed layout
+- [ ] JIS layout drawing
+- [ ] Raycast Store submission
+
+## License
+
+MIT
