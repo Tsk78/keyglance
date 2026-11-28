@@ -59,6 +59,8 @@ function runningOverlay(): number | undefined {
   }
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const APP_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -80,28 +82,60 @@ const APP_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
  * - Raycast rewrites `assets/` in place on rebuilds and macOS kills binaries modified in place
  *   ("Code Signature Invalid"), so the bundle is rebuilt from a fresh copy whenever the asset changes.
  */
-function ensureApp(asset: string): { app: string; rebuilt: boolean } {
+function appPaths() {
   const app = path.join(environment.supportPath, "Keyglance.app");
-  const exe = path.join(app, "Contents", "MacOS", BINARY);
-  const src = fs.statSync(asset);
-  const current = fs.existsSync(exe) ? fs.statSync(exe) : undefined;
-  const rebuilt = !current || current.size !== src.size || current.mtimeMs < src.mtimeMs;
-  if (rebuilt) {
-    fs.rmSync(app, { recursive: true, force: true });
-    fs.mkdirSync(path.dirname(exe), { recursive: true });
-    fs.writeFileSync(path.join(app, "Contents", "Info.plist"), APP_PLIST);
-    fs.copyFileSync(asset, exe);
-    fs.chmodSync(exe, 0o755);
-    try {
-      execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", app], { stdio: "ignore" });
-    } catch {
-      // The linker's ad-hoc signature is usually enough for a locally built app.
-    }
-  }
-  return { app, rebuilt };
+  return { app, exe: path.join(app, "Contents", "MacOS", BINARY), stamp: path.join(app, "Contents", "source-stamp") };
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Fingerprint of the bundled helper. Recorded inside the .app when it's built, because the copied
+ * binary itself changes when it's signed, so comparing the two files directly would always differ.
+ */
+function assetStamp(asset: string): string {
+  const st = fs.statSync(asset);
+  return `${st.size}-${Math.round(st.mtimeMs)}`;
+}
+
+function appIsCurrent(asset: string): boolean {
+  const { exe, stamp } = appPaths();
+  try {
+    return fs.existsSync(exe) && fs.readFileSync(stamp, "utf8") === assetStamp(asset);
+  } catch {
+    return false;
+  }
+}
+
+function buildApp(asset: string) {
+  const { app, exe, stamp } = appPaths();
+  fs.rmSync(app, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(exe), { recursive: true });
+  fs.writeFileSync(path.join(app, "Contents", "Info.plist"), APP_PLIST);
+  fs.copyFileSync(asset, exe);
+  fs.chmodSync(exe, 0o755);
+  try {
+    execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", app], { stdio: "ignore" });
+  } catch {
+    // The linker's ad-hoc signature is usually enough for a locally built app.
+  }
+  fs.writeFileSync(stamp, assetStamp(asset)); // written last: a half-built app never looks current
+}
+
+/** Stop a helper immediately and wait until it's really gone (so it can't touch the new one's files). */
+async function stopHelper(pid: number) {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    return;
+  }
+  for (let i = 0; i < 50; i++) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    await sleep(10);
+  }
+}
 
 function buildConfig() {
   const prefs = getPreferenceValues<Prefs>();
@@ -138,18 +172,25 @@ export async function toggleOverlay() {
     await showHUD("Keyglance helper missing — run `npm run build:swift`");
     return;
   }
-  const { app, rebuilt } = ensureApp(asset);
   const config = buildConfig();
   const existing = runningOverlay();
+  const current = appIsCurrent(asset);
 
-  if (existing && !rebuilt) {
+  // Warm path: the helper is loaded and up to date, so just hand it the press.
+  if (existing && current) {
     fs.writeFileSync(requestFile, JSON.stringify(config));
     process.kill(existing, "SIGUSR2");
     return;
   }
-  if (existing) process.kill(existing, "SIGTERM"); // an updated helper was installed; restart it
 
-  fs.rmSync(pidFile, { force: true });
+  // A newer helper was installed: stop the old one before replacing its app.
+  if (existing) await stopHelper(existing);
+  if (!current) buildApp(asset);
+  const { app } = appPaths();
+  fs.writeFileSync(requestFile, JSON.stringify(config));
+
+  // Don't clear the pid file here: a launch from a press a moment ago may have just written it.
+  // The helper's single-instance lock decides who runs; extra copies hand their press over and quit.
   try {
     // -n: always a fresh instance, -g: don't steal focus (the typing pad focuses itself).
     execFileSync("/usr/bin/open", [
@@ -176,6 +217,6 @@ export async function toggleOverlay() {
     await sleep(25);
     if (runningOverlay()) return;
   }
-  fs.rmSync(app, { recursive: true, force: true }); // force a fresh copy next time
+  fs.rmSync(appPaths().stamp, { force: true }); // rebuild the app on the next press
   await showHUD("Keyglance couldn't start — try again");
 }

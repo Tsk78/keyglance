@@ -27,7 +27,6 @@ final class OverlayController {
     private var panel: OverlayPanel!
     private var hostingView: FirstMouseHostingView<OverlayView>!
     private var ticker: Timer?
-    private var signalSources: [DispatchSourceSignal] = []
     private var remaining: Double
     private var lastTick = Date()
     private var keyMonitor: Any?
@@ -71,7 +70,6 @@ final class OverlayController {
 
         startKeyMonitor()
         observeLayoutChanges()
-        observeSignals()
         show(fresh: false)
     }
 
@@ -140,7 +138,7 @@ final class OverlayController {
     }
 
     /// Warm helper woken by the Raycast command: hide if showing, otherwise show with the latest settings.
-    private func toggleFromRequest() {
+    func toggleFromRequest() {
         if visible {
             dismiss()
             return
@@ -342,29 +340,19 @@ final class OverlayController {
         }
     }
 
-    /// SIGUSR2: show/hide (sent by the Raycast command). SIGUSR1: flip the Typing switch.
-    /// SIGTERM: fade out and quit.
-    private func observeSignals() {
-        func on(_ sig: Int32, _ handler: @escaping () -> Void) {
-            signal(sig, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-            source.setEventHandler(handler: handler)
-            source.resume()
-            signalSources.append(source)
-        }
-        on(SIGUSR2) { [weak self] in self?.toggleFromRequest() }
-        on(SIGUSR1) { [weak self] in
-            guard let self, self.visible else { return }
-            self.setPad(!self.state.practice)
-        }
-        on(SIGTERM) { [weak self] in
-            guard let self else { exit(0) }
-            if self.visible {
-                self.config.keepWarm = 0 // quit once the fade-out finishes
-                self.dismiss()
-            } else {
-                exit(0)
-            }
+    /// SIGUSR1: flip the Typing switch (handy for scripting and tests).
+    func flipPadFromSignal() {
+        guard visible else { return }
+        setPad(!state.practice)
+    }
+
+    /// SIGTERM: fade out if showing, then quit.
+    func quitFromSignal() {
+        if visible {
+            config.keepWarm = 0 // quit once the fade-out finishes
+            dismiss()
+        } else {
+            exit(0)
         }
     }
 }

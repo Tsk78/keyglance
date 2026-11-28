@@ -65,21 +65,67 @@ if let path = value(after: "--snapshot") {
     exit(0)
 }
 
-// The Raycast command passes a pid file so it can toggle the overlay off later.
+// Signals are installed before anything else: another press can signal us (SIGUSR2) while we're still
+// starting up, and an unhandled SIGUSR2 would kill the process. Signals that arrive before the run loop
+// starts are queued by the dispatch sources and handled once the overlay is ready.
+// SIGUSR2: show/hide (sent by the Raycast command). SIGUSR1: flip the Typing switch. SIGTERM: quit.
+var controller: OverlayController?
+var signalSources: [DispatchSourceSignal] = []
+let isOverlayRun = !args.contains("--list-layouts") && value(after: "--icon") == nil && value(after: "--snapshot") == nil
+if isOverlayRun {
+    func handle(_ sig: Int32, _ handler: @escaping (OverlayController) -> Void) {
+        signal(sig, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+        source.setEventHandler {
+            if let controller { handler(controller) } else if sig == SIGTERM { exit(0) }
+        }
+        source.resume()
+        signalSources.append(source)
+    }
+    handle(SIGUSR2) { $0.toggleFromRequest() }
+    handle(SIGUSR1) { $0.flipPadFromSignal() }
+    handle(SIGTERM) { $0.quitFromSignal() }
+}
+
+// The Raycast command passes a pid file so it can signal the overlay later.
 let pidFile = value(after: "--pid-file")
+var instanceLock: Int32 = -1
+
 if let pidFile {
+    // Single instance: whoever holds the lock is *the* overlay. The kernel releases the lock when that
+    // process dies, so a crash can never leave it stuck. A second copy (e.g. two quick presses during a
+    // cold start) hands its press to the running one and quits.
+    instanceLock = open(pidFile + ".lock", O_CREAT | O_RDWR, 0o644)
+    if instanceLock >= 0 && flock(instanceLock, LOCK_EX | LOCK_NB) != 0 {
+        // The running copy may have only just started; give it a moment to write its pid.
+        for _ in 0..<40 {
+            if let text = try? String(contentsOfFile: pidFile, encoding: .utf8),
+               let other = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)), other > 0, other != getpid() {
+                kill(other, SIGUSR2)
+                break
+            }
+            usleep(10_000)
+        }
+        exit(0)
+    }
     try? String(getpid()).write(toFile: pidFile, atomically: true, encoding: .utf8)
 }
+
 atexit {
-    if let path = value(after: "--pid-file") { try? FileManager.default.removeItem(atPath: path) }
+    // Only remove the pid file if it still names us; a newer instance may already own it.
+    guard let path = value(after: "--pid-file"),
+          let text = try? String(contentsOfFile: path, encoding: .utf8),
+          text.trimmingCharacters(in: .whitespacesAndNewlines) == String(getpid()) else { return }
+    try? FileManager.default.removeItem(atPath: path)
 }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 Trace.mark("app ready")
-let controller = OverlayController(config: config)
+let overlay = OverlayController(config: config)
 Trace.mark("layout read")
-controller.stateFile = value(after: "--state-file")
-controller.requestFile = value(after: "--request-file")
-controller.start()
+overlay.stateFile = value(after: "--state-file")
+overlay.requestFile = value(after: "--request-file")
+controller = overlay
+overlay.start()
 app.run()
