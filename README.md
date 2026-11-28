@@ -19,12 +19,13 @@ The built-in macOS Keyboard Viewer is functional but clunky. Keyglance is a Rayc
 press it, glance at the layout, keep typing. It floats above every window (even full-screen apps), never steals
 focus, and fades away on its own.
 
-## Two commands
+## Typing pad
 
-| Command | What it does |
-| --- | --- |
-| **Show Keyboard Layout** | A glanceable overlay that floats over everything, never steals focus, and fades away. |
-| **Practice Typing** | A focused practice pad: type into it and every key lights up on the layout as you press it (in its finger colour), with live WPM. <kbd>Esc</kbd> closes, <kbd>⌘K</kbd> clears. |
+The overlay includes a typing pad: start typing and every key lights up on the layout as you press it (in its finger
+colour), with live WPM. If you don't type, it fades like a normal glance. Once you start, it stays open until
+<kbd>Esc</kbd> or the hotkey. <kbd>⌘K</kbd> clears.
+
+Prefer a glance-only overlay that never takes keyboard focus? Turn off **Typing Pad** in the extension settings.
 
 <p align="center">
   <img src="media/practice.png" alt="Practice Typing mode with keys lighting up" />
@@ -40,8 +41,8 @@ focus, and fades away on its own.
   - **QWERTY ghost labels** — the old QWERTY letter sits faintly in the corner of every key that moved.
   - **Finger-zone colours** — each key is tinted by the finger that should press it.
   - **Home-row highlight** — home keys are outlined, with the tactile bumps marked.
-- **Live key highlighting** in Practice Typing — pressed keys glow and leave a short trail, so you can see where
-  your fingers actually went. Uses only your own keystrokes in the practice window (no Input Monitoring permission).
+- **Live key highlighting** in the typing pad — pressed keys glow and leave a short trail, so you can see where
+  your fingers actually went. Uses only your own keystrokes in the pad (no Input Monitoring permission).
 - **ANSI and ISO** keyboard shapes, auto-detected.
 - **Five themes** — Glass (real frosted macOS blur), Midnight, Paper, Dusk and Matcha.
 - **Dismiss your way** — fade after 2–30 s (hovering or holding a modifier pauses the countdown), or stay until you
@@ -76,9 +77,8 @@ afterwards; the extension stays installed.
 
 ### Bind a hotkey
 
-Raycast → Settings → Extensions → **Keyglance** → record a hotkey for each command, for example
-<kbd>⌃</kbd><kbd>⌥</kbd><kbd>K</kbd> for **Show Keyboard Layout** and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>P</kbd> for
-**Practice Typing**. Press a hotkey again to hide; pressing the other one swaps modes.
+Raycast → Settings → Extensions → **Keyglance** → **Show Keyboard Layout** → *Record Hotkey* (for example
+<kbd>⌥</kbd><kbd>⌘</kbd><kbd>K</kbd>). Press it to show the overlay, press it again (or <kbd>Esc</kbd>) to hide it.
 
 ## Settings
 
@@ -93,7 +93,8 @@ Raycast → Settings → Extensions → **Keyglance** → record a hotkey for ea
 | Modifier layers | Live while held · Key corners · Off | Live |
 | Keyboard shape | Auto · ANSI · ISO | Auto |
 | QWERTY ghost labels / Finger colours / Home row | on/off | on |
-| Click-through | on/off (off = click overlay to dismiss) | on |
+| Typing pad | on/off (off = glance-only, never takes focus) | on |
+| Click-through | on/off (glance-only mode; off = click overlay to dismiss) | on |
 
 ## How it works
 
@@ -117,7 +118,7 @@ npm run screenshots   # regenerate everything in media/ and the icon
 
 ## Roadmap
 
-- [x] Practice pad with live key highlighting and WPM
+- [x] Typing pad with live key highlighting and WPM
 - [ ] Practice drills: target words/sentences with per-key accuracy
 - [ ] Live key highlight in the glance overlay while typing in other apps (opt-in, needs Input Monitoring)
 - [ ] Auto-show briefly when the input source changes

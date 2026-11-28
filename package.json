@@ -27,14 +27,7 @@
       "name": "show-layout",
       "title": "Show Keyboard Layout",
       "subtitle": "Keyglance",
-      "description": "Toggle a floating overlay of your current keyboard layout. Assign a hotkey for instant reference.",
-      "mode": "no-view"
-    },
-    {
-      "name": "practice-typing",
-      "title": "Practice Typing",
-      "subtitle": "Keyglance",
-      "description": "Open a practice pad: type into it and watch each key light up on your layout, with live WPM.",
+      "description": "Toggle a floating overlay of your current keyboard layout, with a typing pad that lights up keys as you press them. Assign a hotkey for instant reference.",
       "mode": "no-view"
     }
   ],
@@ -147,6 +140,15 @@
         { "title": "ANSI (US)", "value": "ansi" },
         { "title": "ISO (UK / EU)", "value": "iso" }
       ]
+    },
+    {
+      "name": "practicePad",
+      "title": "Typing Pad",
+      "label": "Show typing pad and highlight keys as I type",
+      "description": "Adds a text box that takes keyboard focus; keys light up as you type and WPM is shown. Esc closes. Turn off for a glance-only overlay that never takes focus.",
+      "type": "checkbox",
+      "required": false,
+      "default": true
     },
     {
       "name": "ghost",

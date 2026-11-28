@@ -125,7 +125,8 @@ final class OverlayController {
 
         if config.practice {
             updateWPM()
-            return
+            // Once you start typing the pad stays open until Esc or the hotkey.
+            if state.keystrokes > 0 { return }
         }
         guard config.dismiss == .fade else { return }
         // Hovering over the overlay (or holding a modifier) pauses the countdown.

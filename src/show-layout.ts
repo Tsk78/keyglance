@@ -1,5 +1,5 @@
 import { toggleOverlay } from "./overlay";
 
 export default async function Command() {
-  await toggleOverlay("glance");
+  await toggleOverlay();
 }

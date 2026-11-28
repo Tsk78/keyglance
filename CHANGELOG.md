@@ -3,5 +3,5 @@
 ## [Initial Version] - {PR_MERGE_DATE}
 
 - Floating keyboard layout overlay with live ⇧/⌥ layers, QWERTY ghost labels, finger-zone colours and home-row highlights.
-- Practice Typing command: a text pad with live key highlighting and WPM.
+- Typing pad in the overlay with live key highlighting and WPM (can be turned off).
 - Five themes, fade or toggle dismiss, position, size and opacity options.

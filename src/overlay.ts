@@ -16,9 +16,8 @@ interface Prefs {
   fingers: boolean;
   homeRow: boolean;
   clickThrough: boolean;
+  practicePad: boolean;
 }
-
-export type Mode = "glance" | "practice";
 
 const BINARY = "keyglance-overlay";
 const pidFile = path.join(environment.supportPath, "overlay.pid");
@@ -34,28 +33,24 @@ function isOverlay(pid: number): boolean {
   }
 }
 
-function runningOverlay(): { pid: number; mode: Mode } | undefined {
+function runningOverlay(): number | undefined {
   try {
-    const [pidText, mode] = fs.readFileSync(pidFile, "utf8").trim().split(" ");
-    const pid = Number(pidText);
-    return pid > 0 && isOverlay(pid) ? { pid, mode: mode === "practice" ? "practice" : "glance" } : undefined;
+    const pid = Number(fs.readFileSync(pidFile, "utf8").trim().split(" ")[0]);
+    return pid > 0 && isOverlay(pid) ? pid : undefined;
   } catch {
     return undefined;
   }
 }
 
-/**
- * Show the overlay in `mode`. Running the same command again hides it;
- * running the other command swaps modes.
- */
-export async function toggleOverlay(mode: Mode) {
+/** Show the overlay, or fade it out if it's already visible. */
+export async function toggleOverlay() {
   await closeMainWindow({ clearRootSearch: true });
 
   const existing = runningOverlay();
   if (existing) {
-    process.kill(existing.pid, "SIGTERM");
+    process.kill(existing, "SIGTERM");
     fs.rmSync(pidFile, { force: true });
-    if (existing.mode === mode) return;
+    return;
   }
 
   const binary = path.join(environment.assetsPath, BINARY);
@@ -79,7 +74,7 @@ export async function toggleOverlay(mode: Mode) {
     fingers: prefs.fingers,
     homeRow: prefs.homeRow,
     clickThrough: prefs.clickThrough,
-    practice: mode === "practice",
+    practice: prefs.practicePad,
   };
 
   const child = spawn(binary, ["--config", JSON.stringify(config)], { detached: true, stdio: "ignore" });
@@ -87,6 +82,6 @@ export async function toggleOverlay(mode: Mode) {
 
   if (child.pid) {
     fs.mkdirSync(environment.supportPath, { recursive: true });
-    fs.writeFileSync(pidFile, `${child.pid} ${mode}`);
+    fs.writeFileSync(pidFile, String(child.pid));
   }
 }

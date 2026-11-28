@@ -164,7 +164,7 @@ struct OverlayView: View {
                 }
             }
             Spacer()
-            if config.practice {
+            if config.practice && state.keystrokes > 0 {
                 HStack(spacing: unit * 0.22) {
                     stat("\(state.wpm)", "wpm")
                     stat("\(state.keystrokes)", "keys")
@@ -180,7 +180,7 @@ struct OverlayView: View {
                             .frame(width: unit * 2.2 * max(0, min(1, state.progress)), height: 3)
                     }
             } else {
-                footerText("run again to hide")
+                footerText(config.practice ? "esc to close" : "run again to hide")
             }
         }
         .padding(.horizontal, unit * 0.06)
