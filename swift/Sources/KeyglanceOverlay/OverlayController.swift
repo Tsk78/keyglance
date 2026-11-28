@@ -18,11 +18,14 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 
 final class OverlayController {
     private let config: Config
+    /// Where the Typing switch position is remembered between launches (passed by the Raycast command).
+    var stateFile: String?
     private let theme: Theme
     private let state: OverlayState
     private var panel: OverlayPanel!
     private var ticker: Timer?
     private var signalSource: DispatchSourceSignal?
+    private var toggleSource: DispatchSourceSignal?
     private var remaining: Double
     private var lastTick = Date()
     private var dismissing = false
@@ -178,6 +181,16 @@ final class OverlayController {
             NSApp.deactivate() // hand focus back to the app you were in
         }
         DispatchQueue.main.async { self.resizeToFit() }
+        saveSwitchState(on)
+    }
+
+    private func saveSwitchState(_ on: Bool) {
+        guard let stateFile else { return }
+        var json: [String: Any] = ["practice": on]
+        if let pref = config.padPref { json["pref"] = pref }
+        if let data = try? JSONSerialization.data(withJSONObject: json) {
+            try? data.write(to: URL(fileURLWithPath: stateFile), options: .atomic)
+        }
     }
 
     private func makeRoot() -> OverlayView {
@@ -271,5 +284,15 @@ final class OverlayController {
         source.setEventHandler { [weak self] in self?.dismiss() }
         source.resume()
         signalSource = source
+
+        // SIGUSR1 flips the Typing switch (handy for scripting and tests).
+        signal(SIGUSR1, SIG_IGN)
+        let toggle = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+        toggle.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.setPad(!self.state.practice)
+        }
+        toggle.resume()
+        toggleSource = toggle
     }
 }

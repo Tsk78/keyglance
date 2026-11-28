@@ -23,13 +23,15 @@ struct Config: Decodable {
     var clickThrough: Bool = true
     /// Practice mode: focused window with a text field and live key highlighting.
     var practice: Bool = false
+    /// The raw Typing Pad setting, saved with the switch state so a changed setting can take over.
+    var padPref: Bool? = nil
     /// Optional input source ID (e.g. "com.apple.keylayout.Colemak") to preview instead of the active one.
     var layoutId: String? = nil
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case dismiss, delay, position, size, opacity, theme, modifiers, ghost, fingers, homeRow, physical, clickThrough, practice, layoutId
+        case dismiss, delay, position, size, opacity, theme, modifiers, ghost, fingers, homeRow, physical, clickThrough, practice, padPref, layoutId
     }
 
     init(from decoder: Decoder) throws {
@@ -47,6 +49,7 @@ struct Config: Decodable {
         physical = (try? c.decodeIfPresent(Physical.self, forKey: .physical)) ?? physical
         clickThrough = (try? c.decodeIfPresent(Bool.self, forKey: .clickThrough)) ?? clickThrough
         practice = (try? c.decodeIfPresent(Bool.self, forKey: .practice)) ?? practice
+        padPref = try? c.decodeIfPresent(Bool.self, forKey: .padPref)
         layoutId = try? c.decodeIfPresent(String.self, forKey: .layoutId)
 
         delay = min(max(delay, 0.5), 120)

@@ -26,7 +26,7 @@ colour), with live WPM. If you don't type, it fades like a normal glance. Once y
 <kbd>Esc</kbd> or the hotkey. <kbd>⌘K</kbd> clears.
 
 Flip the **Typing** switch in the overlay's header to show or hide the pad on the fly. With the pad off, the overlay
-is glance-only and never takes keyboard focus. The **Typing Pad** extension setting picks which way it starts.
+is glance-only and never takes keyboard focus. The switch remembers its position between launches; changing the **Typing Pad** extension setting resets it to that setting.
 
 <p align="center">
   <img src="media/practice.png" alt="Practice Typing mode with keys lighting up" />

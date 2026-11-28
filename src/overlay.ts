@@ -21,6 +21,21 @@ interface Prefs {
 
 const BINARY = "keyglance-overlay";
 const pidFile = path.join(environment.supportPath, "overlay.pid");
+const stateFile = path.join(environment.supportPath, "state.json");
+
+/**
+ * The Typing switch position saved by the overlay. It wins over the Typing Pad setting until that
+ * setting is changed in Raycast (the saved `pref` no longer matches), then the setting takes over.
+ */
+function rememberedPad(pref: boolean): boolean {
+  try {
+    const saved = JSON.parse(fs.readFileSync(stateFile, "utf8")) as { practice?: unknown; pref?: unknown };
+    if (typeof saved.practice === "boolean" && saved.pref === pref) return saved.practice;
+  } catch {
+    // No saved state yet.
+  }
+  return pref;
+}
 
 /** True when `pid` is alive *and* is our overlay (guards against PID reuse). */
 function isOverlay(pid: number): boolean {
@@ -117,7 +132,8 @@ export async function toggleOverlay() {
     fingers: prefs.fingers,
     homeRow: prefs.homeRow,
     clickThrough: prefs.clickThrough,
-    practice: prefs.practicePad,
+    practice: rememberedPad(prefs.practicePad),
+    padPref: prefs.practicePad,
   };
 
   fs.rmSync(pidFile, { force: true });
@@ -132,6 +148,8 @@ export async function toggleOverlay() {
       JSON.stringify(config),
       "--pid-file",
       pidFile,
+      "--state-file",
+      stateFile,
     ]);
   } catch (err) {
     await showHUD(`Keyglance couldn't start: ${(err as Error).message}`);

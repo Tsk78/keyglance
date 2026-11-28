@@ -76,5 +76,6 @@ atexit {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let controller = OverlayController(config: config)
+controller.stateFile = value(after: "--state-file")
 controller.show()
 app.run()
