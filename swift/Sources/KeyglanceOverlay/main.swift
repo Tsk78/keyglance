@@ -46,6 +46,7 @@ if let path = value(after: "--snapshot") {
     let state = OverlayState(layout: LayoutReader.read(layoutId: config.layoutId, physicalOverride: config.physical))
     state.appeared = true
     state.progress = 0.62
+    state.practice = config.practice
     if config.practice {
         state.text = "the quick brown fox"
         state.pressed = [2, 49]

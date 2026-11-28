@@ -25,7 +25,8 @@ The overlay includes a typing pad: start typing and every key lights up on the l
 colour), with live WPM. If you don't type, it fades like a normal glance. Once you start, it stays open until
 <kbd>Esc</kbd> or the hotkey. <kbd>⌘K</kbd> clears.
 
-Prefer a glance-only overlay that never takes keyboard focus? Turn off **Typing Pad** in the extension settings.
+Flip the **Typing** switch in the overlay's header to show or hide the pad on the fly. With the pad off, the overlay
+is glance-only and never takes keyboard focus. The **Typing Pad** extension setting picks which way it starts.
 
 <p align="center">
   <img src="media/practice.png" alt="Practice Typing mode with keys lighting up" />

@@ -11,6 +11,11 @@ final class OverlayPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// Accepts the first click even while the app is inactive, so the header switch works with one click.
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class OverlayController {
     private let config: Config
     private let theme: Theme
@@ -23,19 +28,27 @@ final class OverlayController {
     private var dismissing = false
     private var keyMonitor: Any?
     private var firstKeystroke: Date?
+    private var hosting: NSView!
 
     init(config: Config) {
         self.config = config
         self.theme = Theme.named(config.theme)
         self.state = OverlayState(layout: LayoutReader.read(layoutId: config.layoutId, physicalOverride: config.physical))
         self.remaining = config.delay
+        self.state.practice = config.practice
     }
 
     func show() {
-        let root = OverlayView(state: state, config: config, theme: theme, onTap: { [weak self] in self?.dismiss() })
-        let hosting = NSHostingView(rootView: root)
-        let size = hosting.fittingSize
-        hosting.frame = NSRect(origin: .zero, size: size)
+        let root = OverlayView(
+            state: state, config: config, theme: theme,
+            onTap: { [weak self] in self?.dismiss() },
+            onTogglePad: { [weak self] in self?.setPad(!(self?.state.practice ?? false)) }
+        )
+        let hostingView = FirstMouseHostingView(rootView: root)
+        hostingView.sizingOptions = [] // we size the panel ourselves when the pad is toggled
+        let size = hostingView.fittingSize
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        hosting = hostingView
 
         panel = OverlayPanel(
             contentRect: NSRect(origin: .zero, size: size),
@@ -50,6 +63,7 @@ final class OverlayController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.ignoresMouseEvents = config.clickThrough && !config.practice
         panel.allowsKey = config.practice
+        hosting.autoresizingMask = [.width, .height]
         panel.hidesOnDeactivate = false
         panel.isMovable = false
         panel.contentView = hosting
@@ -57,11 +71,8 @@ final class OverlayController {
         panel.setFrameOrigin(origin(for: size))
         panel.alphaValue = 0
         panel.orderFrontRegardless()
-        if config.practice {
-            NSApp.activate(ignoringOtherApps: true)
-            panel.makeKey()
-            startPractice()
-        }
+        startKeyMonitor()
+        if state.practice { focusPanel() }
 
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
@@ -123,7 +134,15 @@ final class OverlayController {
             set(\.command, flags.contains(.command))
         }
 
-        if config.practice {
+        // Click-through mode still lets you click the header (where the switch lives).
+        if config.clickThrough && !state.practice {
+            let f = panel.frame
+            let header = NSRect(x: f.minX + 48, y: f.maxY - 48 - config.unit * 0.95, width: f.width - 96, height: config.unit * 0.95)
+            let ignore = !header.contains(NSEvent.mouseLocation)
+            if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
+        }
+
+        if state.practice {
             updateWPM()
             // Once you start typing the pad stays open until Esc or the hotkey.
             if state.keystrokes > 0 { return }
@@ -143,7 +162,39 @@ final class OverlayController {
 
     // MARK: Practice
 
-    private func startPractice() {
+    private func focusPanel() {
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKey()
+    }
+
+    /// Turn the typing pad on or off from the header switch.
+    private func setPad(_ on: Bool) {
+        guard on != state.practice else { return }
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { state.practice = on }
+        remaining = config.delay
+        state.progress = 1
+        panel.allowsKey = on
+        panel.ignoresMouseEvents = config.clickThrough && !on
+        if on {
+            focusPanel()
+        } else {
+            state.pressed.removeAll()
+            panel.resignKey()
+            NSApp.deactivate() // hand focus back to the app you were in
+        }
+        DispatchQueue.main.async { self.resizeToFit() }
+    }
+
+    private func resizeToFit() {
+        let size = hosting.fittingSize
+        var frame = panel.frame
+        // Grow/shrink away from the screen edge the overlay is anchored to.
+        if config.position != .bottom { frame.origin.y = frame.maxY - size.height }
+        frame.size = size
+        panel.setFrame(frame, display: true, animate: true)
+    }
+
+    private func startKeyMonitor() {
         // A local monitor only sees keys typed into our own window, so no Input Monitoring permission is needed.
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self else { return event }

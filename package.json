@@ -196,7 +196,7 @@
     "typescript": "^5.8.2"
   },
   "scripts": {
-    "build:swift": "swift build -c release --package-path swift && mkdir -p assets && cp swift/.build/release/keyglance-overlay assets/keyglance-overlay",
+    "build:swift": "swift build -c release --package-path swift && mkdir -p assets && rm -f assets/keyglance-overlay && cp swift/.build/release/keyglance-overlay assets/keyglance-overlay",
     "build": "npm run build:swift && ray build",
     "dev": "npm run build:swift && ray develop",
     "fix-lint": "ray lint --fix",

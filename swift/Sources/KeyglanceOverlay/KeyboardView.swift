@@ -16,6 +16,8 @@ final class OverlayState: ObservableObject {
     @Published var pressed: Set<UInt16> = []
     @Published var text = ""
     @Published var keystrokes = 0
+    /// Whether the typing pad is showing (starts from the setting, flipped by the header switch).
+    @Published var practice = false
     @Published var wpm = 0
 
     init(layout: LayoutSnapshot) { self.layout = layout }
@@ -35,6 +37,7 @@ struct OverlayView: View {
     let theme: Theme
     var snapshot = false
     var onTap: () -> Void = {}
+    var onTogglePad: () -> Void = {}
 
     private var unit: CGFloat { config.unit }
     private var gap: CGFloat { (unit * 0.11).rounded() }
@@ -43,8 +46,9 @@ struct OverlayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: unit * 0.3) {
             header
-            if config.practice {
+            if state.practice {
                 PracticeField(state: state, theme: theme, unit: unit, snapshot: snapshot)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
             VStack(spacing: gap) {
                 ForEach(Array(KeyboardGeometry.rows(for: state.layout.physical).enumerated()), id: \.offset) { _, row in
@@ -72,7 +76,7 @@ struct OverlayView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.8), value: state.appeared)
         .padding(48) // room for the soft shadow inside the transparent window
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
-        .if(!config.practice) { view in
+        .if(!state.practice) { view in
             view.contentShape(Rectangle()).onTapGesture(perform: onTap)
         }
     }
@@ -127,9 +131,45 @@ struct OverlayView: View {
                         .transition(.opacity)
                 }
             }
+            padSwitch
         }
         .animation(.easeOut(duration: 0.15), value: activeLayer)
         .padding(.horizontal, unit * 0.06)
+    }
+
+    /// Header switch that shows/hides the typing pad live.
+    private var padSwitch: some View {
+        let on = state.practice
+        let trackW = unit * 0.68, trackH = unit * 0.38, knob = trackH - 4
+        return Button(action: onTogglePad) {
+            HStack(spacing: unit * 0.14) {
+                Image(systemName: "character.cursor.ibeam")
+                    .font(.system(size: unit * 0.22, weight: .semibold))
+                Text("Typing")
+                    .font(.system(size: unit * 0.22, weight: .semibold, design: .rounded))
+                ZStack(alignment: on ? .trailing : .leading) {
+                    Capsule()
+                        .fill(on ? theme.accent.opacity(0.9) : theme.subLegend.opacity(0.25))
+                    Capsule()
+                        .strokeBorder(on ? Color.clear : theme.subLegend.opacity(0.35), lineWidth: 0.75)
+                    Circle()
+                        .fill(Color.white)
+                        .shadow(color: Color.black.opacity(0.25), radius: 1.5, y: 1)
+                        .frame(width: knob, height: knob)
+                        .padding(2)
+                }
+                .frame(width: trackW, height: trackH)
+            }
+            .foregroundColor(on ? theme.accent : theme.subLegend)
+            .padding(.leading, unit * 0.16)
+            .padding(.trailing, unit * 0.07)
+            .padding(.vertical, unit * 0.06)
+            .background(Capsule().fill(theme.subLegend.opacity(0.08)))
+            .contentShape(Capsule())
+            .animation(.spring(response: 0.25, dampingFraction: 0.75), value: on)
+        }
+        .buttonStyle(.plain)
+        .help(on ? "Hide the typing pad" : "Show a typing pad that lights up keys as you type")
     }
 
     private func chip(_ text: String, color: Color, filled: Bool = false) -> some View {
@@ -164,7 +204,7 @@ struct OverlayView: View {
                 }
             }
             Spacer()
-            if config.practice && state.keystrokes > 0 {
+            if state.practice && state.keystrokes > 0 {
                 HStack(spacing: unit * 0.22) {
                     stat("\(state.wpm)", "wpm")
                     stat("\(state.keystrokes)", "keys")
@@ -180,7 +220,7 @@ struct OverlayView: View {
                             .frame(width: unit * 2.2 * max(0, min(1, state.progress)), height: 3)
                     }
             } else {
-                footerText(config.practice ? "esc to close" : "run again to hide")
+                footerText(state.practice ? "esc to close" : "run again to hide")
             }
         }
         .padding(.horizontal, unit * 0.06)
