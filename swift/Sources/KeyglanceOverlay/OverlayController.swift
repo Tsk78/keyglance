@@ -39,14 +39,9 @@ final class OverlayController {
     }
 
     func show() {
-        let root = OverlayView(
-            state: state, config: config, theme: theme,
-            onTap: { [weak self] in self?.dismiss() },
-            onTogglePad: { [weak self] in self?.setPad(!(self?.state.practice ?? false)) }
-        )
-        let hostingView = FirstMouseHostingView(rootView: root)
+        let hostingView = FirstMouseHostingView(rootView: makeRoot())
         hostingView.sizingOptions = [] // we size the panel ourselves when the pad is toggled
-        let size = hostingView.fittingSize
+        let size = measure()
         hostingView.frame = NSRect(origin: .zero, size: size)
         hosting = hostingView
 
@@ -185,8 +180,22 @@ final class OverlayController {
         DispatchQueue.main.async { self.resizeToFit() }
     }
 
+    private func makeRoot() -> OverlayView {
+        OverlayView(
+            state: state, config: config, theme: theme,
+            onTap: { [weak self] in self?.dismiss() },
+            onTogglePad: { [weak self] in self?.setPad(!(self?.state.practice ?? false)) }
+        )
+    }
+
+    /// The displayed hosting view has automatic sizing turned off (its fittingSize is then zero),
+    /// so measure the content with a throwaway view that uses default sizing.
+    private func measure() -> NSSize {
+        NSHostingView(rootView: makeRoot()).fittingSize
+    }
+
     private func resizeToFit() {
-        let size = hosting.fittingSize
+        let size = measure()
         var frame = panel.frame
         // Grow/shrink away from the screen edge the overlay is anchored to.
         if config.position != .bottom { frame.origin.y = frame.maxY - size.height }
