@@ -64,6 +64,15 @@ if let path = value(after: "--snapshot") {
     exit(0)
 }
 
+// The Raycast command passes a pid file so it can toggle the overlay off later.
+let pidFile = value(after: "--pid-file")
+if let pidFile {
+    try? String(getpid()).write(toFile: pidFile, atomically: true, encoding: .utf8)
+}
+atexit {
+    if let path = value(after: "--pid-file") { try? FileManager.default.removeItem(atPath: path) }
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let controller = OverlayController(config: config)

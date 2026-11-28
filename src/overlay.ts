@@ -1,5 +1,5 @@
 import { closeMainWindow, environment, getPreferenceValues, showHUD } from "@raycast/api";
-import { execFileSync, spawn } from "child_process";
+import { execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 
@@ -42,6 +42,49 @@ function runningOverlay(): number | undefined {
   }
 }
 
+const APP_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleExecutable</key><string>${BINARY}</string>
+  <key>CFBundleIdentifier</key><string>com.keyglance.overlay</string>
+  <key>CFBundleName</key><string>Keyglance</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>LSUIElement</key><true/>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+</dict></plist>
+`;
+
+/**
+ * Wrap the helper in a tiny .app inside the support folder and launch it through LaunchServices.
+ *
+ * - Raycast kills processes a command spawned once the command finishes, so the helper must not be
+ *   our child process; `open` makes launchd its parent.
+ * - Raycast rewrites `assets/` in place on rebuilds and macOS kills binaries modified in place
+ *   ("Code Signature Invalid"), so the bundle is rebuilt from a fresh copy whenever the asset changes.
+ */
+function ensureApp(asset: string): string {
+  const app = path.join(environment.supportPath, "Keyglance.app");
+  const exe = path.join(app, "Contents", "MacOS", BINARY);
+  const src = fs.statSync(asset);
+  const current = fs.existsSync(exe) ? fs.statSync(exe) : undefined;
+  if (!current || current.size !== src.size || current.mtimeMs < src.mtimeMs) {
+    fs.rmSync(app, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(exe), { recursive: true });
+    fs.writeFileSync(path.join(app, "Contents", "Info.plist"), APP_PLIST);
+    fs.copyFileSync(asset, exe);
+    fs.chmodSync(exe, 0o755);
+    try {
+      execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", app], { stdio: "ignore" });
+    } catch {
+      // The linker's ad-hoc signature is usually enough for a locally built app.
+    }
+  }
+  return app;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** Show the overlay, or fade it out if it's already visible. */
 export async function toggleOverlay() {
   await closeMainWindow({ clearRootSearch: true });
@@ -53,12 +96,12 @@ export async function toggleOverlay() {
     return;
   }
 
-  const binary = path.join(environment.assetsPath, BINARY);
-  if (!fs.existsSync(binary)) {
+  const asset = path.join(environment.assetsPath, BINARY);
+  if (!fs.existsSync(asset)) {
     await showHUD("Keyglance helper missing — run `npm run build:swift`");
     return;
   }
-  fs.chmodSync(binary, 0o755);
+  const app = ensureApp(asset);
 
   const prefs = getPreferenceValues<Prefs>();
   const config = {
@@ -77,11 +120,29 @@ export async function toggleOverlay() {
     practice: prefs.practicePad,
   };
 
-  const child = spawn(binary, ["--config", JSON.stringify(config)], { detached: true, stdio: "ignore" });
-  child.unref();
-
-  if (child.pid) {
-    fs.mkdirSync(environment.supportPath, { recursive: true });
-    fs.writeFileSync(pidFile, String(child.pid));
+  fs.rmSync(pidFile, { force: true });
+  try {
+    // -n: always a fresh instance, -g: don't steal focus (the typing pad focuses itself).
+    execFileSync("/usr/bin/open", [
+      "-n",
+      "-g",
+      app,
+      "--args",
+      "--config",
+      JSON.stringify(config),
+      "--pid-file",
+      pidFile,
+    ]);
+  } catch (err) {
+    await showHUD(`Keyglance couldn't start: ${(err as Error).message}`);
+    return;
   }
+
+  // The helper writes its own PID; if it never shows up, tell the user instead of silently doing nothing.
+  for (let i = 0; i < 20; i++) {
+    await sleep(100);
+    if (runningOverlay()) return;
+  }
+  fs.rmSync(app, { recursive: true, force: true }); // force a fresh copy next time
+  await showHUD("Keyglance couldn't start — try again");
 }
