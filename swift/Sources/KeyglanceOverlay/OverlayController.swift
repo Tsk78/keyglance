@@ -5,7 +5,9 @@ import SwiftUI
 /// A borderless panel that never takes focus, floats above everything (including full-screen apps)
 /// and lets clicks pass through by default.
 final class OverlayPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
+    /// Only practice mode takes keyboard focus; the glance overlay never steals it.
+    var allowsKey = false
+    override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
 }
 
@@ -19,6 +21,8 @@ final class OverlayController {
     private var remaining: Double
     private var lastTick = Date()
     private var dismissing = false
+    private var keyMonitor: Any?
+    private var firstKeystroke: Date?
 
     init(config: Config) {
         self.config = config
@@ -44,7 +48,8 @@ final class OverlayController {
         panel.hasShadow = false
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.ignoresMouseEvents = config.clickThrough
+        panel.ignoresMouseEvents = config.clickThrough && !config.practice
+        panel.allowsKey = config.practice
         panel.hidesOnDeactivate = false
         panel.isMovable = false
         panel.contentView = hosting
@@ -52,6 +57,11 @@ final class OverlayController {
         panel.setFrameOrigin(origin(for: size))
         panel.alphaValue = 0
         panel.orderFrontRegardless()
+        if config.practice {
+            NSApp.activate(ignoringOtherApps: true)
+            panel.makeKey()
+            startPractice()
+        }
 
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
@@ -113,6 +123,10 @@ final class OverlayController {
             set(\.command, flags.contains(.command))
         }
 
+        if config.practice {
+            updateWPM()
+            return
+        }
         guard config.dismiss == .fade else { return }
         // Hovering over the overlay (or holding a modifier) pauses the countdown.
         let hovering = panel.frame.insetBy(dx: 48, dy: 48).contains(NSEvent.mouseLocation)
@@ -124,6 +138,54 @@ final class OverlayController {
         }
         state.progress = remaining / config.delay
         if remaining <= 0 { dismiss() }
+    }
+
+    // MARK: Practice
+
+    private func startPractice() {
+        // A local monitor only sees keys typed into our own window, so no Input Monitoring permission is needed.
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            guard let self else { return event }
+            let code = event.keyCode
+            if event.type == .keyUp {
+                self.state.pressed.remove(code)
+                return event
+            }
+            if code == 53 { // esc
+                self.dismiss()
+                return nil
+            }
+            if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "k" {
+                self.state.text = ""
+                self.state.keystrokes = 0
+                self.state.wpm = 0
+                self.firstKeystroke = nil
+                return nil
+            }
+            self.state.pressed.insert(code)
+            if !event.isARepeat, !event.modifierFlags.contains(.command), self.isPrintable(event) {
+                if self.firstKeystroke == nil { self.firstKeystroke = Date() }
+                self.state.keystrokes += 1
+            }
+            return event
+        }
+        // Keys released while another app has focus never send keyUp to us.
+        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
+            self?.state.pressed.removeAll()
+        }
+    }
+
+    private func isPrintable(_ event: NSEvent) -> Bool {
+        guard let chars = event.characters, !chars.isEmpty else { return false }
+        return !chars.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) || (0xF700...0xF8FF).contains($0.value) }
+    }
+
+    private func updateWPM() {
+        guard let start = firstKeystroke else { return }
+        let minutes = Date().timeIntervalSince(start) / 60
+        guard minutes > 0.05 else { return }
+        let wpm = Int((Double(state.keystrokes) / 5 / minutes).rounded())
+        if wpm != state.wpm { state.wpm = wpm }
     }
 
     private func set(_ key: ReferenceWritableKeyPath<OverlayState, Bool>, _ value: Bool) {

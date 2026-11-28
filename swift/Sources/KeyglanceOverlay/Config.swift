@@ -21,13 +21,15 @@ struct Config: Decodable {
     var homeRow: Bool = true
     var physical: Physical = .auto
     var clickThrough: Bool = true
+    /// Practice mode: focused window with a text field and live key highlighting.
+    var practice: Bool = false
     /// Optional input source ID (e.g. "com.apple.keylayout.Colemak") to preview instead of the active one.
     var layoutId: String? = nil
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case dismiss, delay, position, size, opacity, theme, modifiers, ghost, fingers, homeRow, physical, clickThrough, layoutId
+        case dismiss, delay, position, size, opacity, theme, modifiers, ghost, fingers, homeRow, physical, clickThrough, practice, layoutId
     }
 
     init(from decoder: Decoder) throws {
@@ -44,6 +46,7 @@ struct Config: Decodable {
         homeRow = (try? c.decodeIfPresent(Bool.self, forKey: .homeRow)) ?? homeRow
         physical = (try? c.decodeIfPresent(Physical.self, forKey: .physical)) ?? physical
         clickThrough = (try? c.decodeIfPresent(Bool.self, forKey: .clickThrough)) ?? clickThrough
+        practice = (try? c.decodeIfPresent(Bool.self, forKey: .practice)) ?? practice
         layoutId = try? c.decodeIfPresent(String.self, forKey: .layoutId)
 
         delay = min(max(delay, 0.5), 120)

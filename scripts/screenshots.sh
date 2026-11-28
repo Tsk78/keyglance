@@ -10,3 +10,4 @@ B=swift/.build/release/keyglance-overlay
 "$B" --config '{"theme":"paper","layoutId":"com.apple.keylayout.Colemak","physical":"iso"}' --snapshot media/paper-iso.png
 "$B" --config '{"theme":"dusk","layoutId":"com.apple.keylayout.Dvorak"}' --snapshot media/dusk.png
 "$B" --config '{"theme":"matcha","layoutId":"com.apple.keylayout.Colemak","dismiss":"toggle"}' --snapshot media/matcha.png
+"$B" --config '{"theme":"glass","practice":true,"layoutId":"com.apple.keylayout.Colemak"}' --snapshot media/practice.png

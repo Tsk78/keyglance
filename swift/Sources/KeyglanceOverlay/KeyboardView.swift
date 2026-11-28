@@ -11,7 +11,20 @@ final class OverlayState: ObservableObject {
     @Published var progress: Double = 1
     @Published var appeared = false
 
+    // Practice mode
+    /// Key codes currently held down (lit up on the keyboard).
+    @Published var pressed: Set<UInt16> = []
+    @Published var text = ""
+    @Published var keystrokes = 0
+    @Published var wpm = 0
+
     init(layout: LayoutSnapshot) { self.layout = layout }
+}
+
+extension View {
+    @ViewBuilder func `if`<V: View>(_ condition: Bool, _ transform: (Self) -> V) -> some View {
+        if condition { transform(self) } else { self }
+    }
 }
 
 // MARK: - Root
@@ -30,6 +43,9 @@ struct OverlayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: unit * 0.3) {
             header
+            if config.practice {
+                PracticeField(state: state, theme: theme, unit: unit, snapshot: snapshot)
+            }
             VStack(spacing: gap) {
                 ForEach(Array(KeyboardGeometry.rows(for: state.layout.physical).enumerated()), id: \.offset) { _, row in
                     HStack(spacing: gap) {
@@ -56,8 +72,9 @@ struct OverlayView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.8), value: state.appeared)
         .padding(48) // room for the soft shadow inside the transparent window
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
+        .if(!config.practice) { view in
+            view.contentShape(Rectangle()).onTapGesture(perform: onTap)
+        }
     }
 
     @ViewBuilder private var background: some View {
@@ -147,7 +164,13 @@ struct OverlayView: View {
                 }
             }
             Spacer()
-            if config.dismiss == .fade {
+            if config.practice {
+                HStack(spacing: unit * 0.22) {
+                    stat("\(state.wpm)", "wpm")
+                    stat("\(state.keystrokes)", "keys")
+                    footerText("⌘K clear · esc close")
+                }
+            } else if config.dismiss == .fade {
                 Capsule()
                     .fill(theme.subLegend.opacity(0.18))
                     .frame(width: unit * 2.2, height: 3)
@@ -161,6 +184,15 @@ struct OverlayView: View {
             }
         }
         .padding(.horizontal, unit * 0.06)
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: unit * 0.05) {
+            Text(value)
+                .font(.system(size: unit * 0.26, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundColor(theme.accent)
+            footerText(label)
+        }
     }
 
     private func legendDot(_ finger: Finger, _ label: String) -> some View {
@@ -225,10 +257,14 @@ struct KeycapView: View {
     // MARK: Cap body
 
     private func cap<Content: View>(width: CGFloat, height: CGFloat, special: Bool, active: Bool,
+                                    pressCode: UInt16? = nil,
                                     @ViewBuilder content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let fingerColor = config.fingers ? def.finger.map(theme.finger) : nil
         let home = config.homeRow && def.keyCode.map(KeyboardGeometry.homeRowCodes.contains) == true
+        let code = pressCode ?? def.pressCode
+        let isPressed = code.map(state.pressed.contains) ?? false
+        let glow = fingerColor ?? theme.accent
 
         return ZStack {
             shape.fill(LinearGradient(
@@ -241,13 +277,16 @@ struct KeycapView: View {
             if active {
                 shape.fill(theme.accent.opacity(0.28))
             }
+            if isPressed {
+                shape.fill(glow.opacity(theme.isDark ? 0.55 : 0.42))
+            }
             shape.strokeBorder(
                 LinearGradient(colors: [theme.keyHighlight, .clear], startPoint: .top, endPoint: .center),
                 lineWidth: 1
             )
             shape.strokeBorder(
-                active ? theme.accent : (home ? theme.accent.opacity(0.45) : theme.keyStroke),
-                lineWidth: active || home ? 1.25 : 0.75
+                isPressed ? glow : active ? theme.accent : (home ? theme.accent.opacity(0.45) : theme.keyStroke),
+                lineWidth: isPressed ? 1.75 : active || home ? 1.25 : 0.75
             )
             if let fingerColor, def.keyCode != 49 {
                 VStack {
@@ -261,8 +300,11 @@ struct KeycapView: View {
             content()
         }
         .frame(width: width, height: height)
-        .shadow(color: theme.shadow, radius: 1.2, y: 1.2)
+        .shadow(color: isPressed ? glow.opacity(0.8) : theme.shadow, radius: isPressed ? 10 : 1.2, y: isPressed ? 0 : 1.2)
+        .scaleEffect(isPressed ? 0.92 : 1)
         .animation(.easeOut(duration: 0.12), value: active)
+        // Snap down on press, ease back out on release so fast typing leaves a short trail.
+        .animation(isPressed ? .spring(response: 0.12, dampingFraction: 0.6) : .easeOut(duration: 0.35), value: isPressed)
     }
 
     // MARK: Content
@@ -382,6 +424,9 @@ struct KeycapView: View {
                 .mask(shape)
             LinearGradient(colors: [theme.keyHighlight.opacity(0.6), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.08))
                 .mask(shape)
+            theme.accent.opacity(state.pressed.contains(36) ? 0.5 : 0)
+                .mask(shape)
+                .animation(.easeOut(duration: 0.3), value: state.pressed.contains(36))
             VStack(spacing: unit * 0.02) {
                 Text("⏎")
                     .font(.system(size: unit * 0.27, weight: .medium, design: .rounded))
@@ -401,20 +446,20 @@ struct KeycapView: View {
     private var arrows: some View {
         let w = unit - gap
         let half = (height - gap / 2) / 2
-        func small(_ s: String) -> some View {
-            cap(width: w, height: half, special: true, active: false) {
+        func small(_ s: String, _ code: UInt16) -> some View {
+            cap(width: w, height: half, special: true, active: false, pressCode: code) {
                 Text(s)
                     .font(.system(size: unit * 0.16, weight: .semibold))
                     .foregroundColor(theme.legend.opacity(0.7))
             }
         }
         return HStack(alignment: .bottom, spacing: gap) {
-            small("◀")
+            small("◀", 123)
             VStack(spacing: gap / 2) {
-                small("▲")
-                small("▼")
+                small("▲", 126)
+                small("▼", 125)
             }
-            small("▶")
+            small("▶", 124)
         }
         .frame(width: width, height: height, alignment: .bottom)
     }
@@ -432,4 +477,51 @@ struct VisualEffectBackground: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+// MARK: - Practice input
+
+struct PracticeField: View {
+    @ObservedObject var state: OverlayState
+    let theme: Theme
+    let unit: CGFloat
+    var snapshot = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: unit * 0.24, style: .continuous)
+        HStack(alignment: .top, spacing: unit * 0.2) {
+            Image(systemName: "character.cursor.ibeam")
+                .font(.system(size: unit * 0.3, weight: .medium))
+                .foregroundColor(focused || snapshot ? theme.accent : theme.subLegend)
+                .padding(.top, unit * 0.06)
+            if snapshot {
+                // ImageRenderer can't draw AppKit-backed text fields; show static text with a caret.
+                (Text(state.text).foregroundColor(theme.legend) + Text("|").foregroundColor(theme.accent))
+                    .font(.system(size: unit * 0.38, weight: .regular, design: .rounded))
+                    .lineLimit(2, reservesSpace: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField(
+                    "",
+                    text: $state.text,
+                    prompt: Text("Start typing to practise — keys light up as you press them").foregroundColor(theme.ghost),
+                    axis: .vertical
+                )
+                .textFieldStyle(.plain)
+                .font(.system(size: unit * 0.38, weight: .regular, design: .rounded))
+                .foregroundColor(theme.legend)
+                .tint(theme.accent)
+                .lineLimit(2, reservesSpace: true)
+                .focused($focused)
+            }
+        }
+        .padding(.horizontal, unit * 0.28)
+        .padding(.vertical, unit * 0.2)
+        .background(shape.fill(theme.isDark ? Color.black.opacity(0.22) : Color.white.opacity(0.7)))
+        .overlay(shape.strokeBorder(focused || snapshot ? theme.accent.opacity(0.55) : theme.keyStroke, lineWidth: 1))
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = true }
+        }
+    }
 }

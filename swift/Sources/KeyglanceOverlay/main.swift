@@ -46,6 +46,12 @@ if let path = value(after: "--snapshot") {
     let state = OverlayState(layout: LayoutReader.read(layoutId: config.layoutId, physicalOverride: config.physical))
     state.appeared = true
     state.progress = 0.62
+    if config.practice {
+        state.text = "the quick brown fox"
+        state.pressed = [2, 49]
+        state.keystrokes = 19
+        state.wpm = 38
+    }
     switch value(after: "--layer") {
     case "shift": state.shift = true
     case "option": state.option = true

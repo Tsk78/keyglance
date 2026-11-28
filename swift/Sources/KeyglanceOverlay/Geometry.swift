@@ -31,10 +31,20 @@ enum KeyKind {
 struct KeyDef {
     let kind: KeyKind
     let width: CGFloat
+    /// Virtual key code for non-character keys, used to light them up when pressed.
+    var code: UInt16? = nil
 
     var keyCode: UInt16? {
         if case let .char(code) = kind { return code }
         return nil
+    }
+
+    /// The key code that lights this key up in practice mode.
+    var pressCode: UInt16? {
+        switch kind {
+        case .isoReturnTop, .returnStub: return 36
+        default: return keyCode ?? code
+        }
     }
 
     var finger: Finger? {
@@ -47,8 +57,8 @@ enum KeyboardGeometry {
     /// Every row is exactly 15 key units wide.
     static func rows(for physical: PhysicalLayout) -> [[KeyDef]] {
         func c(_ code: UInt16, _ w: CGFloat = 1) -> KeyDef { KeyDef(kind: .char(code), width: w) }
-        func s(_ symbol: String, _ caption: String, _ w: CGFloat, _ mod: ModifierKey? = nil) -> KeyDef {
-            KeyDef(kind: .special(symbol: symbol, caption: caption, modifier: mod), width: w)
+        func s(_ symbol: String, _ caption: String, _ w: CGFloat, _ mod: ModifierKey? = nil, code: UInt16? = nil) -> KeyDef {
+            KeyDef(kind: .special(symbol: symbol, caption: caption, modifier: mod), width: w, code: code)
         }
 
         let iso = physical == .iso
@@ -57,10 +67,10 @@ enum KeyboardGeometry {
         let home: [UInt16] = [0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39]
         let bottom: [UInt16] = [6, 7, 8, 9, 11, 45, 46, 43, 47, 44]
 
-        let numberRow = [c(iso ? 10 : 50)] + digits.map { c($0) } + [s("⌫", "delete", 2)]
-        let topRow = [s("⇥", "tab", 1.5)] + top.map { c($0) } + (iso ? [KeyDef(kind: .isoReturnTop, width: 1.5)] : [c(42, 1.5)])
-        let homeRow = [s("⇪", "caps lock", 1.75)] + home.map { c($0) }
-            + (iso ? [c(42), KeyDef(kind: .returnStub, width: 1.25)] : [s("⏎", "return", 2.25)])
+        let numberRow = [c(iso ? 10 : 50)] + digits.map { c($0) } + [s("⌫", "delete", 2, code: 51)]
+        let topRow = [s("⇥", "tab", 1.5, code: 48)] + top.map { c($0) } + (iso ? [KeyDef(kind: .isoReturnTop, width: 1.5)] : [c(42, 1.5)])
+        let homeRow = [s("⇪", "caps lock", 1.75, code: 57)] + home.map { c($0) }
+            + (iso ? [c(42), KeyDef(kind: .returnStub, width: 1.25)] : [s("⏎", "return", 2.25, code: 36)])
         let bottomRow = (iso ? [s("⇧", "shift", 1.25, .shift), c(50)] : [s("⇧", "shift", 2.25, .shift)])
             + bottom.map { c($0) } + [s("⇧", "shift", 2.75, .shift)]
         let spaceRow: [KeyDef] = [

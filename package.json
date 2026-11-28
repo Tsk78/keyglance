@@ -29,6 +29,13 @@
       "subtitle": "Keyglance",
       "description": "Toggle a floating overlay of your current keyboard layout. Assign a hotkey for instant reference.",
       "mode": "no-view"
+    },
+    {
+      "name": "practice-typing",
+      "title": "Practice Typing",
+      "subtitle": "Keyglance",
+      "description": "Open a practice pad: type into it and watch each key light up on your layout, with live WPM.",
+      "mode": "no-view"
     }
   ],
   "preferences": [
