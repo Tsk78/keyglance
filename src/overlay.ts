@@ -17,11 +17,13 @@ interface Prefs {
   homeRow: boolean;
   clickThrough: boolean;
   practicePad: boolean;
+  keepWarm?: string;
 }
 
 const BINARY = "keyglance-overlay";
 const pidFile = path.join(environment.supportPath, "overlay.pid");
 const stateFile = path.join(environment.supportPath, "state.json");
+const requestFile = path.join(environment.supportPath, "request.json");
 
 /**
  * The Typing switch position saved by the overlay. It wins over the Typing Pad setting until that
@@ -78,12 +80,13 @@ const APP_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
  * - Raycast rewrites `assets/` in place on rebuilds and macOS kills binaries modified in place
  *   ("Code Signature Invalid"), so the bundle is rebuilt from a fresh copy whenever the asset changes.
  */
-function ensureApp(asset: string): string {
+function ensureApp(asset: string): { app: string; rebuilt: boolean } {
   const app = path.join(environment.supportPath, "Keyglance.app");
   const exe = path.join(app, "Contents", "MacOS", BINARY);
   const src = fs.statSync(asset);
   const current = fs.existsSync(exe) ? fs.statSync(exe) : undefined;
-  if (!current || current.size !== src.size || current.mtimeMs < src.mtimeMs) {
+  const rebuilt = !current || current.size !== src.size || current.mtimeMs < src.mtimeMs;
+  if (rebuilt) {
     fs.rmSync(app, { recursive: true, force: true });
     fs.mkdirSync(path.dirname(exe), { recursive: true });
     fs.writeFileSync(path.join(app, "Contents", "Info.plist"), APP_PLIST);
@@ -95,31 +98,14 @@ function ensureApp(asset: string): string {
       // The linker's ad-hoc signature is usually enough for a locally built app.
     }
   }
-  return app;
+  return { app, rebuilt };
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Show the overlay, or fade it out if it's already visible. */
-export async function toggleOverlay() {
-  await closeMainWindow({ clearRootSearch: true });
-
-  const existing = runningOverlay();
-  if (existing) {
-    process.kill(existing, "SIGTERM");
-    fs.rmSync(pidFile, { force: true });
-    return;
-  }
-
-  const asset = path.join(environment.assetsPath, BINARY);
-  if (!fs.existsSync(asset)) {
-    await showHUD("Keyglance helper missing — run `npm run build:swift`");
-    return;
-  }
-  const app = ensureApp(asset);
-
+function buildConfig() {
   const prefs = getPreferenceValues<Prefs>();
-  const config = {
+  return {
     dismiss: prefs.dismiss,
     delay: Number(prefs.delay),
     theme: prefs.theme,
@@ -134,7 +120,34 @@ export async function toggleOverlay() {
     clickThrough: prefs.clickThrough,
     practice: rememberedPad(prefs.practicePad),
     padPref: prefs.practicePad,
+    keepWarm: Number(prefs.keepWarm ?? "60"),
   };
+}
+
+/**
+ * Show the overlay, or fade it out if it's already visible.
+ *
+ * Fast path: after hiding, the helper stays running (idle, no timers) for the Keep Ready period, so
+ * a press only writes the latest settings and sends SIGUSR2 — no process launch at all.
+ */
+export async function toggleOverlay() {
+  await closeMainWindow({ clearRootSearch: true });
+
+  const asset = path.join(environment.assetsPath, BINARY);
+  if (!fs.existsSync(asset)) {
+    await showHUD("Keyglance helper missing — run `npm run build:swift`");
+    return;
+  }
+  const { app, rebuilt } = ensureApp(asset);
+  const config = buildConfig();
+  const existing = runningOverlay();
+
+  if (existing && !rebuilt) {
+    fs.writeFileSync(requestFile, JSON.stringify(config));
+    process.kill(existing, "SIGUSR2");
+    return;
+  }
+  if (existing) process.kill(existing, "SIGTERM"); // an updated helper was installed; restart it
 
   fs.rmSync(pidFile, { force: true });
   try {
@@ -150,6 +163,8 @@ export async function toggleOverlay() {
       pidFile,
       "--state-file",
       stateFile,
+      "--request-file",
+      requestFile,
     ]);
   } catch (err) {
     await showHUD(`Keyglance couldn't start: ${(err as Error).message}`);
@@ -157,8 +172,8 @@ export async function toggleOverlay() {
   }
 
   // The helper writes its own PID; if it never shows up, tell the user instead of silently doing nothing.
-  for (let i = 0; i < 20; i++) {
-    await sleep(100);
+  for (let i = 0; i < 80; i++) {
+    await sleep(25);
     if (runningOverlay()) return;
   }
   fs.rmSync(app, { recursive: true, force: true }); // force a fresh copy next time

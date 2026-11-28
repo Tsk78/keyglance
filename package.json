@@ -129,6 +129,20 @@
       ]
     },
     {
+      "name": "keepWarm",
+      "title": "Keep Ready",
+      "description": "After hiding, keep the overlay loaded (idle, ~70–110 MB, no CPU) so the next press is instant.",
+      "type": "dropdown",
+      "required": false,
+      "default": "60",
+      "data": [
+        { "title": "For 1 hour", "value": "60" },
+        { "title": "For 10 minutes", "value": "10" },
+        { "title": "Always", "value": "-1" },
+        { "title": "Off (quit after hiding)", "value": "0" }
+      ]
+    },
+    {
       "name": "physical",
       "title": "Keyboard Shape",
       "description": "Physical keyboard shape. Auto-detect works for most Mac keyboards.",

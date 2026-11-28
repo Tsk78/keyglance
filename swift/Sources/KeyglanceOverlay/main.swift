@@ -10,6 +10,7 @@ import SwiftUI
 //   keyglance-overlay --list-layouts              print installed layouts as JSON
 
 let args = CommandLine.arguments
+Trace.mark("main")
 let config = Config.parse(args)
 
 func value(after flag: String) -> String? {
@@ -75,7 +76,10 @@ atexit {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+Trace.mark("app ready")
 let controller = OverlayController(config: config)
+Trace.mark("layout read")
 controller.stateFile = value(after: "--state-file")
-controller.show()
+controller.requestFile = value(after: "--request-file")
+controller.start()
 app.run()

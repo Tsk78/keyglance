@@ -95,6 +95,7 @@ Raycast → Settings → Extensions → **Keyglance** → **Show Keyboard Layout
 | Keyboard shape | Auto · ANSI · ISO | Auto |
 | QWERTY ghost labels / Finger colours / Home row | on/off | on |
 | Typing pad | on/off (off = glance-only, never takes focus) | on |
+| Keep ready | 1 hour · 10 min · Always · Off | 1 hour |
 | Click-through | on/off (glance-only mode; off = click overlay to dismiss) | on |
 
 ## How it works
@@ -108,6 +109,18 @@ Raycast hotkey ──▶ show-layout.ts (no-view command)
                  • NSPanel: borderless, non-activating, all Spaces, behind-window blur
                  • polls NSEvent.modifierFlags for live layers (no permissions needed)
 ```
+
+### Performance
+
+| | Before | Now |
+| --- | --- | --- |
+| Press → fully visible (helper already loaded) | ~300 ms (new process every time) | **~95 ms** (mostly the 110 ms fade) |
+| Press → fully visible (cold start) | ~290–325 ms | ~215 ms glance · ~300 ms with typing pad |
+| CPU while hidden | — (process quit) | 0% (no timers run while hidden) |
+
+After hiding, the helper stays loaded for the **Keep Ready** period (default 1 hour, ~70–110 MB) and the Raycast
+command wakes it with a signal instead of launching a new process. Set Keep Ready to *Off* to quit on every hide.
+Run any build with `KEYGLANCE_TRACE=1` to print a startup timing breakdown.
 
 The helper also has a few developer flags:
 

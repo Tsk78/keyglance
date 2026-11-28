@@ -17,21 +17,25 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 }
 
 final class OverlayController {
-    private let config: Config
+    private var config: Config
     /// Where the Typing switch position is remembered between launches (passed by the Raycast command).
     var stateFile: String?
-    private let theme: Theme
+    /// Where the Raycast command writes the latest settings before asking a warm helper to show.
+    var requestFile: String?
+    private var theme: Theme
     private let state: OverlayState
     private var panel: OverlayPanel!
+    private var hostingView: FirstMouseHostingView<OverlayView>!
     private var ticker: Timer?
-    private var signalSource: DispatchSourceSignal?
-    private var toggleSource: DispatchSourceSignal?
+    private var signalSources: [DispatchSourceSignal] = []
     private var remaining: Double
     private var lastTick = Date()
-    private var dismissing = false
     private var keyMonitor: Any?
     private var firstKeystroke: Date?
-    private var hosting: NSView!
+    private var visible = false
+    /// Bumped on every show/hide so a stale fade-out completion can't hide a freshly shown overlay.
+    private var generation = 0
+    private var idleExit: DispatchWorkItem?
 
     init(config: Config) {
         self.config = config
@@ -41,15 +45,16 @@ final class OverlayController {
         self.state.practice = config.practice
     }
 
-    func show() {
-        let hostingView = FirstMouseHostingView(rootView: makeRoot())
-        hostingView.sizingOptions = [] // we size the panel ourselves when the pad is toggled
-        let size = measure()
-        hostingView.frame = NSRect(origin: .zero, size: size)
-        hosting = hostingView
+    /// First launch: build the window once, then show it.
+    func start() {
+        hostingView = FirstMouseHostingView(rootView: makeRoot())
+        // Report an intrinsic size for measuring, but never resize the window on our behalf.
+        hostingView.sizingOptions = [.intrinsicContentSize]
+        hostingView.autoresizingMask = [.width, .height]
+        Trace.mark("hosting view created")
 
         panel = OverlayPanel(
-            contentRect: NSRect(origin: .zero, size: size),
+            contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -59,41 +64,101 @@ final class OverlayController {
         panel.hasShadow = false
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.ignoresMouseEvents = config.clickThrough && !config.practice
-        panel.allowsKey = config.practice
-        hosting.autoresizingMask = [.width, .height]
         panel.hidesOnDeactivate = false
         panel.isMovable = false
-        panel.contentView = hosting
+        panel.isReleasedWhenClosed = false
+        panel.contentView = hostingView
 
-        panel.setFrameOrigin(origin(for: size))
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
         startKeyMonitor()
+        observeLayoutChanges()
+        observeSignals()
+        show(fresh: false)
+    }
+
+    /// Show the overlay. `fresh` re-reads the layout and rebuilds the view with the current config
+    /// (used when a warm helper is woken up again).
+    func show(fresh: Bool = true) {
+        generation += 1
+        idleExit?.cancel()
+        visible = true
+
+        if fresh {
+            theme = Theme.named(config.theme)
+            state.layout = LayoutReader.read(layoutId: config.layoutId, physicalOverride: config.physical)
+            hostingView.rootView = makeRoot()
+        }
+        state.practice = config.practice
+        state.text = ""
+        state.keystrokes = 0
+        state.wpm = 0
+        state.pressed = []
+        state.progress = 1
+        state.appeared = false
+        firstKeystroke = nil
+        remaining = config.delay
+
+        let size = measure()
+        Trace.mark("measured")
+        panel.setFrame(NSRect(origin: origin(for: size), size: size), display: false)
+        panel.ignoresMouseEvents = config.clickThrough && !state.practice
+        panel.allowsKey = state.practice
+        panel.alphaValue = 0
+        NSApp.unhideWithoutActivation()
+        panel.orderFrontRegardless()
+        Trace.mark("ordered front")
+        DispatchQueue.main.async { Trace.mark("first runloop turn (drawn)") }
         if state.practice { focusPanel() }
 
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
+            ctx.duration = 0.11
             panel.animator().alphaValue = config.opacity
         }
         DispatchQueue.main.async { self.state.appeared = true }
-
-        observeLayoutChanges()
-        observeTermination()
         startTicker()
     }
 
+    /// Fade out and hide. The process stays warm (no timers running) so the next show is instant,
+    /// until the keep-warm period runs out.
     func dismiss() {
-        guard !dismissing else { return }
-        dismissing = true
+        guard visible else { return }
+        visible = false
+        generation += 1
+        let hideGeneration = generation
         ticker?.invalidate()
+        ticker = nil
         state.appeared = false
+        state.pressed.removeAll()
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.28
+            ctx.duration = 0.2
             panel.animator().alphaValue = 0
-        }, completionHandler: {
-            exit(0)
+        }, completionHandler: { [weak self] in
+            guard let self, self.generation == hideGeneration else { return }
+            self.panel.orderOut(nil)
+            if NSApp.isActive { NSApp.hide(nil) } // hand focus back to the app you were in
+            self.scheduleIdleExit()
         })
+    }
+
+    /// Warm helper woken by the Raycast command: hide if showing, otherwise show with the latest settings.
+    private func toggleFromRequest() {
+        if visible {
+            dismiss()
+            return
+        }
+        if let requestFile, let data = FileManager.default.contents(atPath: requestFile),
+           let newConfig = try? JSONDecoder().decode(Config.self, from: data) {
+            config = newConfig
+        }
+        show()
+    }
+
+    private func scheduleIdleExit() {
+        let minutes = config.keepWarm
+        if minutes < 0 { return } // stay ready forever
+        if minutes == 0 { exit(0) }
+        let work = DispatchWorkItem { exit(0) }
+        idleExit = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + minutes * 60, execute: work)
     }
 
     // MARK: - Private
@@ -201,10 +266,10 @@ final class OverlayController {
         )
     }
 
-    /// The displayed hosting view has automatic sizing turned off (its fittingSize is then zero),
-    /// so measure the content with a throwaway view that uses default sizing.
+    /// The hosting view only reports its intrinsic size (it doesn't drive the window), so measuring
+    /// is a single layout pass of the real view.
     private func measure() -> NSSize {
-        NSHostingView(rootView: makeRoot()).fittingSize
+        hostingView.fittingSize
     }
 
     private func resizeToFit() {
@@ -277,22 +342,29 @@ final class OverlayController {
         }
     }
 
-    /// The Raycast command sends SIGTERM to toggle the overlay off; fade out instead of vanishing.
-    private func observeTermination() {
-        signal(SIGTERM, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        source.setEventHandler { [weak self] in self?.dismiss() }
-        source.resume()
-        signalSource = source
-
-        // SIGUSR1 flips the Typing switch (handy for scripting and tests).
-        signal(SIGUSR1, SIG_IGN)
-        let toggle = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
-        toggle.setEventHandler { [weak self] in
-            guard let self else { return }
+    /// SIGUSR2: show/hide (sent by the Raycast command). SIGUSR1: flip the Typing switch.
+    /// SIGTERM: fade out and quit.
+    private func observeSignals() {
+        func on(_ sig: Int32, _ handler: @escaping () -> Void) {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler(handler: handler)
+            source.resume()
+            signalSources.append(source)
+        }
+        on(SIGUSR2) { [weak self] in self?.toggleFromRequest() }
+        on(SIGUSR1) { [weak self] in
+            guard let self, self.visible else { return }
             self.setPad(!self.state.practice)
         }
-        toggle.resume()
-        toggleSource = toggle
+        on(SIGTERM) { [weak self] in
+            guard let self else { exit(0) }
+            if self.visible {
+                self.config.keepWarm = 0 // quit once the fade-out finishes
+                self.dismiss()
+            } else {
+                exit(0)
+            }
+        }
     }
 }

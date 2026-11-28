@@ -25,13 +25,16 @@ struct Config: Decodable {
     var practice: Bool = false
     /// The raw Typing Pad setting, saved with the switch state so a changed setting can take over.
     var padPref: Bool? = nil
+    /// Minutes to stay running (hidden, idle) after the overlay hides, so the next show is instant.
+    /// 0 quits right away; negative stays ready forever.
+    var keepWarm: Double = 60
     /// Optional input source ID (e.g. "com.apple.keylayout.Colemak") to preview instead of the active one.
     var layoutId: String? = nil
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case dismiss, delay, position, size, opacity, theme, modifiers, ghost, fingers, homeRow, physical, clickThrough, practice, padPref, layoutId
+        case dismiss, delay, position, size, opacity, theme, modifiers, ghost, fingers, homeRow, physical, clickThrough, practice, padPref, keepWarm, layoutId
     }
 
     init(from decoder: Decoder) throws {
@@ -50,6 +53,7 @@ struct Config: Decodable {
         clickThrough = (try? c.decodeIfPresent(Bool.self, forKey: .clickThrough)) ?? clickThrough
         practice = (try? c.decodeIfPresent(Bool.self, forKey: .practice)) ?? practice
         padPref = try? c.decodeIfPresent(Bool.self, forKey: .padPref)
+        keepWarm = (try? c.decodeIfPresent(Double.self, forKey: .keepWarm)) ?? keepWarm
         layoutId = try? c.decodeIfPresent(String.self, forKey: .layoutId)
 
         delay = min(max(delay, 0.5), 120)
